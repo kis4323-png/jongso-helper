@@ -205,7 +205,7 @@ function fld(label,path,opt={}){
  const v=get(cur,path);
  if(opt.type==='check')return `<div class="f"><label><input type="checkbox" style="width:auto" ${v?'checked':''} onchange="setv('${path}',this.checked)"> ${label}</label></div>`;
  if(opt.type==='select')return `<div class="f"><label>${label}</label><select onchange="setv('${path}',this.value)">${opt.items.map(x=>`<option ${x==v?'selected':''}>${x}</option>`).join('')}</select></div>`;
- if(opt.num)return `<div class="f"><label>${label}</label><input class="num" inputmode="numeric" value="${v===''||v==null?'':won(v)}" onfocus="this.select()" onchange="if(this.value.trim())this.value=won(N(this.value));setv('${path}',N(this.value),true)" onkeydown="enterNext(event)"></div>`;
+ if(opt.num)return `<div class="f"><label>${label}</label><input class="num" inputmode="numeric" value="${v===''||v==null?'':(path==='rate'?v:won(v))}" onfocus="this.select()" onchange="if(this.value.trim()&&'${path}'!=='rate')this.value=won(N(this.value));setv('${path}',N(this.value),true)" onkeydown="enterNext(event)"></div>`;
  return `<div class="f"><label>${label}</label><input value="${esc(v)}" onchange="setv('${path}',this.value)" onkeydown="enterNext(event)"></div>`;
 }
 function get(o,p){return p.split('.').reduce((a,k)=>a?.[k],o)}
@@ -327,13 +327,20 @@ function allReportHTML(){const rows=[...db.clients].sort((a,b)=>a.name.localeCom
 /* ===== 신고서 사진으로 채우기 (Claude가 읽음, 링크 버전 전용) ===== */
 let AI=null, AIimg=null;
 async function initAI(){if(!window.claude||!window.claude.use)return;try{AI=await window.claude.use('sample');if(AI){const l=await AI.limits().catch(()=>null);AIimg=l&&l.images?l.images:null}}catch(e){AI=null}if(cur&&tab==='info'&&!typing())render(view)}
-function scanBox(){if(!AI||!AIimg)return `<div class="hint" style="margin-bottom:12px">📄 작년 신고서 사진으로 자동 채우기는 Claude 링크 버전에서 쓸 수 있습니다.</div>`;
- return `<div class="card" style="background:var(--acc2);border-color:#cfe3db"><h3>📄 작년 신고서 사진으로 채우기</h3><p class="hint" style="margin:0 0 8px">종합소득세 신고서·신고도움 안내문을 찍거나 고르면 Claude가 읽어서 칸을 채웁니다. 여러 장을 한 번에 고를 수 있어요 (최대 ${AIimg.maxCount}장).</p>
+function gKey(){try{return localStorage.getItem('gemini_key')||''}catch(e){return ''}}
+function gModel(){try{return localStorage.getItem('gemini_model')||'gemini-flash-latest'}catch(e){return 'gemini-flash-latest'}}
+function setG(k,v){try{v?localStorage.setItem(k,v.trim()):localStorage.removeItem(k)}catch(e){}render(view)}
+function scanBox(){const useClaude=AI&&AIimg; const key=gKey();
+ if(!useClaude&&!key)return `<details class="card" style="background:#fbfaf7"><summary style="cursor:pointer;font-weight:600;color:var(--acc)">📄 작년 신고서 사진으로 채우기 (구글 Gemini 키 필요)</summary>
+  <p class="hint">구글 AI Studio에서 받은 API 키를 넣으면, 신고서 사진을 찍어서 칸을 자동으로 채울 수 있습니다. 키는 <b>이 기기의 브라우저에만</b> 저장되고 깃허브나 다른 곳에 올라가지 않습니다. 기기마다 한 번씩 넣어야 해요.</p>
+  <div class="row"><input id="gk" type="password" placeholder="AIza로 시작하는 키" class="grow"><button class="pri" onclick="setG('gemini_key',document.getElementById('gk').value)">저장</button></div></details>`;
+ const max=useClaude?AIimg.maxCount:5;
+ return `<div class="card" style="background:var(--acc2);border-color:#cfe3db"><h3>📄 작년 신고서 사진으로 채우기</h3><p class="hint" style="margin:0 0 8px">종합소득세 신고서·신고도움 안내문을 찍거나 고르면 ${useClaude?'Claude':'구글 Gemini'}가 읽어서 칸을 채웁니다. 여러 장을 한 번에 고를 수 있어요 (최대 ${max}장).${!useClaude?` <a href="#" onclick="event.preventDefault();setG('gemini_key','')">키 지우기</a>`:''}</p>
  <div class="row"><label style="flex:1;text-align:center;background:var(--acc);color:#fff;border-radius:10px;padding:12px;cursor:pointer;font-weight:600">📷 찍기<input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanDoc(this)"></label>
- <label style="flex:1;text-align:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;font-weight:600">🖼 사진 고르기<input type="file" accept="${AIimg.mediaTypes.join(',')}" multiple class="hidden" onchange="scanDoc(this)"></label></div>
+ <label style="flex:1;text-align:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;font-weight:600">🖼 사진 고르기<input type="file" accept="image/*" multiple class="hidden" onchange="scanDoc(this)"></label></div>
  <div id="scanMsg" class="hint" style="margin-top:8px"></div></div>`}
-async function scanDoc(inp){const files=[...inp.files].slice(0,AIimg.maxCount);inp.value='';if(!files.length)return;const msg=document.getElementById('scanMsg');
- msg.textContent='Claude가 읽는 중입니다… (30초~1분 정도 걸려요)';
+async function scanDoc(inp){const useClaude=AI&&AIimg;const files=[...inp.files].slice(0,useClaude?AIimg.maxCount:5);inp.value='';if(!files.length)return;const msg=document.getElementById('scanMsg');
+ msg.textContent=(useClaude?'Claude':'Gemini')+'가 읽는 중입니다… (30초~1분 정도 걸려요)';
  const keys=EXP.map(([k,l])=>k+'='+l).join(', ');
  const prompt=`다음 사진은 한국 종합소득세 신고서(또는 신고도움 안내문, 간편장부소득금액계산서 등) 페이지입니다. 사진에서 읽을 수 있는 값만 뽑아 아래 JSON 하나로만 답하세요. 금액은 원 단위 숫자(쉼표 없이). 안 보이거나 없는 값은 null. 추측하지 마세요.
 {"year":귀속연도,"name":"성명 또는 상호","bizno":"사업자등록번호","biz":[{"name":"상호","code":"업종코드","rev":수입금액}],"method":"장부" 또는 "단순경비율" 또는 "기준경비율","rate":경비율숫자,
@@ -343,11 +350,19 @@ async function scanDoc(inp){const files=[...inp.files].slice(0,AIimg.maxCount);i
 "cred":{"kids":자녀세액공제 대상 자녀수,"pensionAcc":연금계좌세액공제액,"std":표준세액공제 적용 true/false,"efile":전자신고세액공제 적용 true/false,"etc":기타 세액공제 합계},
 "paid":{"mid":중간예납세액,"wh":사업소득 원천징수세액},
 "check":{"base":과세표준,"calcTax":산출세액,"decided":결정세액},"note":"읽기 어려웠던 부분이나 참고사항 한두 문장"}`;
- let d;try{d=await AI.json(prompt,{images:files})}catch(e){msg.textContent=({not_granted:'Claude 사용을 허락하지 않아 읽지 못했습니다.',rate_limited:'요청이 많아 잠시 후 다시 해 주세요.',image_rejected:'사진을 읽을 수 없습니다. 다른 사진으로 해 주세요.',invalid_json:'내용을 정리하지 못했습니다. 더 밝고 선명한 사진으로 다시 해 주세요.'}[e.code])||'읽기에 실패했습니다. 다시 해 주세요.';return}
+ let d;if(!useClaude){try{d=await gemini(prompt,files)}catch(e){msg.textContent='읽기에 실패했습니다: '+(e.message||e)+' (키가 맞는지, 인터넷이 되는지 확인해 주세요)';return}return applyScan(d,msg)}
+ try{d=await AI.json(prompt,{images:files})}catch(e){msg.textContent=({not_granted:'Claude 사용을 허락하지 않아 읽지 못했습니다.',rate_limited:'요청이 많아 잠시 후 다시 해 주세요.',image_rejected:'사진을 읽을 수 없습니다. 다른 사진으로 해 주세요.',invalid_json:'내용을 정리하지 못했습니다. 더 밝고 선명한 사진으로 다시 해 주세요.'}[e.code])||'읽기에 실패했습니다. 다시 해 주세요.';return}
  applyScan(d,msg)}
+function toJpeg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{let w=im.width,h=im.height,m=2000;if(Math.max(w,h)>m){const k=m/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}
+ const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',.85).split(',')[1])};im.onerror=rej;im.src=u})}
+async function gemini(prompt,files){const parts=[{text:prompt}];for(const f of files)parts.push({inline_data:{mime_type:'image/jpeg',data:await toJpeg(f)}});
+ const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gModel())}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':gKey()},
+  body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:0}})});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+ let t=(((j.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||'').join('')||'';t=t.replace(/^```(json)?|```$/g,'').trim();const a=t.indexOf('{'),z=t.lastIndexOf('}');if(a<0)throw new Error('읽은 내용이 없습니다');return JSON.parse(t.slice(a,z+1))}
 async function applyScan(d,msg){if(!d||typeof d!=='object'){msg.textContent='읽은 내용이 없습니다.';return}
  const c=cur, before=JSON.parse(JSON.stringify(c)); const L=[]; const fresh=newClient(); for(const g of ['biz','exp','labor','other','ded','cred','paid'])c[g]=fresh[g]; c.method='장부'; c.rate=0; const num=v=>v===null||v===undefined||v===''?null:N(v);
- const put=(obj,k,v,label)=>{if(v===null||v===undefined)return;obj[k]=v;L.push(label+': '+(typeof v==='number'?won(v):v===true?'적용':v===false?'미적용':v))};
+ const put=(obj,k,v,label)=>{if(v===null||v===undefined)return;obj[k]=v;L.push(label+': '+(typeof v==='number'?(k==='rate'?v:won(v)):v===true?'적용':v===false?'미적용':v))};
  if(d.name)put(c,'name',String(d.name),'성명');if(d.bizno)put(c,'bizno',String(d.bizno),'사업자번호');
  if(Array.isArray(d.biz)&&d.biz.some(b=>num(b&&b.rev))){c.biz=d.biz.filter(b=>b).map(b=>({name:String(b.name||''),code:String(b.code||''),rev:num(b.rev)||0}));L.push('수입금액: '+c.biz.map(b=>won(b.rev)).join(' + '))}
  if(['장부','단순경비율','기준경비율'].includes(d.method))put(c,'method',d.method,'경비 방법');put(c,'rate',num(d.rate),'경비율(%)');
