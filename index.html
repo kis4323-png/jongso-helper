@@ -327,6 +327,9 @@ function allReportHTML(){const rows=[...db.clients].sort((a,b)=>a.name.localeCom
 /* ===== 신고서 사진으로 채우기 (Claude가 읽음, 링크 버전 전용) ===== */
 let AI=null, AIimg=null;
 async function initAI(){if(!window.claude||!window.claude.use)return;try{AI=await window.claude.use('sample');if(AI){const l=await AI.limits().catch(()=>null);AIimg=l&&l.images?l.images:null}}catch(e){AI=null}if(cur&&tab==='info'&&!typing())render(view)}
+function shareKey(){const url=location.href.split('#')[0]+'#gk='+encodeURIComponent(gKey());const b=document.getElementById('shareBox');
+ b.innerHTML=`<div class="warn" style="background:#fff">이 링크를 카톡 등으로 <b>본인·가족에게만</b> 보내세요. 받은 기기에서 한 번 열면 키가 자동으로 저장됩니다.<div class="row" style="margin-top:6px"><input readonly value="${esc(url)}" class="grow" onclick="this.select()"><button onclick="navigator.clipboard.writeText('${esc(url)}').then(()=>this.textContent='복사됨',()=>{})">복사</button></div></div>`}
+(function(){const m=location.hash.match(/^#gk=([^&]+)/);if(m){try{localStorage.setItem('gemini_key',decodeURIComponent(m[1]))}catch(e){}history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>ask('구글 키가 이 기기에 저장되었습니다. 이제 신고서 사진 읽기를 쓸 수 있어요.',true),300)}})();
 function gKey(){try{return localStorage.getItem('gemini_key')||''}catch(e){return ''}}
 function gModel(){try{return localStorage.getItem('gemini_model')||'gemini-flash-latest'}catch(e){return 'gemini-flash-latest'}}
 function setG(k,v){try{v?localStorage.setItem(k,v.trim()):localStorage.removeItem(k)}catch(e){}render(view)}
@@ -335,7 +338,7 @@ function scanBox(){const useClaude=AI&&AIimg; const key=gKey();
   <p class="hint">구글 AI Studio에서 받은 API 키를 넣으면, 신고서 사진을 찍어서 칸을 자동으로 채울 수 있습니다. 키는 <b>이 기기의 브라우저에만</b> 저장되고 깃허브나 다른 곳에 올라가지 않습니다. 기기마다 한 번씩 넣어야 해요.</p>
   <div class="row"><input id="gk" type="password" placeholder="AIza로 시작하는 키" class="grow"><button class="pri" onclick="setG('gemini_key',document.getElementById('gk').value)">저장</button></div></details>`;
  const max=useClaude?AIimg.maxCount:5;
- return `<div class="card" style="background:var(--acc2);border-color:#cfe3db"><h3>📄 작년 신고서 사진으로 채우기</h3><p class="hint" style="margin:0 0 8px">종합소득세 신고서·신고도움 안내문을 찍거나 고르면 ${useClaude?'Claude':'구글 Gemini'}가 읽어서 칸을 채웁니다. 여러 장을 한 번에 고를 수 있어요 (최대 ${max}장).${!useClaude?` <a href="#" onclick="event.preventDefault();setG('gemini_key','')">키 지우기</a>`:''}</p>
+ return `<div class="card" style="background:var(--acc2);border-color:#cfe3db"><h3>📄 작년 신고서 사진으로 채우기</h3><p class="hint" style="margin:0 0 8px">종합소득세 신고서·신고도움 안내문을 찍거나 고르면 ${useClaude?'Claude':'구글 Gemini'}가 읽어서 칸을 채웁니다. 여러 장을 한 번에 고를 수 있어요 (최대 ${max}장).${!useClaude?` <a href="#" onclick="event.preventDefault();shareKey()">다른 기기용 설정 링크</a> · <a href="#" onclick="event.preventDefault();setG('gemini_key','')">키 지우기</a>`:''}</p><div id="shareBox"></div>
  <div class="row"><label style="flex:1;text-align:center;background:var(--acc);color:#fff;border-radius:10px;padding:12px;cursor:pointer;font-weight:600">📷 찍기<input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanDoc(this)"></label>
  <label style="flex:1;text-align:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;font-weight:600">🖼 사진 고르기<input type="file" accept="image/*" multiple class="hidden" onchange="scanDoc(this)"></label></div>
  <div id="scanMsg" class="hint" style="margin-top:8px"></div></div>`}
